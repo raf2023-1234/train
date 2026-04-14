@@ -1,0 +1,528 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Webcam 手勢控制 3D 網頁</title>
+  <style>
+    :root {
+      --bg: #070b14;
+      --panel: rgba(18, 24, 38, 0.88);
+      --line: rgba(255,255,255,0.12);
+      --text: #eef4ff;
+      --muted: #9bb0cf;
+      --ok: #7ef0a8;
+      --warn: #ffd36b;
+      --accent: #78b7ff;
+      --danger: #ff7f9a;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: "Segoe UI", "Noto Sans TC", sans-serif;
+      background:
+        radial-gradient(circle at 20% 20%, rgba(79,125,255,0.16), transparent 28%),
+        radial-gradient(circle at 80% 18%, rgba(0,255,200,0.10), transparent 24%),
+        radial-gradient(circle at 60% 80%, rgba(255,120,180,0.10), transparent 25%),
+        var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      overflow: hidden;
+    }
+    #app {
+      display: grid;
+      grid-template-columns: 360px 1fr;
+      gap: 12px;
+      height: 100vh;
+      padding: 12px;
+    }
+    .panel {
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 18px;
+      backdrop-filter: blur(10px);
+      box-shadow: 0 18px 50px rgba(0,0,0,0.32);
+    }
+    #sidebar {
+      padding: 16px;
+      overflow: auto;
+    }
+    h1 {
+      font-size: 20px;
+      margin: 0 0 8px;
+    }
+    .sub {
+      color: var(--muted);
+      font-size: 13px;
+      line-height: 1.55;
+      margin-bottom: 14px;
+    }
+    .section {
+      margin-top: 14px;
+      padding-top: 14px;
+      border-top: 1px solid var(--line);
+    }
+    label {
+      display: block;
+      font-size: 13px;
+      color: var(--muted);
+      margin-bottom: 6px;
+    }
+    input[type="text"], input[type="range"], select {
+      width: 100%;
+    }
+    input[type="text"], select {
+      background: rgba(255,255,255,0.05);
+      color: var(--text);
+      border: 1px solid rgba(255,255,255,0.12);
+      border-radius: 12px;
+      padding: 10px 12px;
+      outline: none;
+    }
+    input[type="range"] {
+      accent-color: var(--accent);
+    }
+    .row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+    button {
+      border: 0;
+      background: linear-gradient(135deg, #6ea8ff, #7e85ff);
+      color: white;
+      padding: 10px 14px;
+      border-radius: 12px;
+      cursor: pointer;
+      font-weight: 600;
+    }
+    button.secondary {
+      background: rgba(255,255,255,0.08);
+      border: 1px solid rgba(255,255,255,0.12);
+    }
+    button.warn {
+      background: linear-gradient(135deg, #ffb15f, #ff7e5f);
+    }
+    .btns {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 10px;
+      border-radius: 999px;
+      background: rgba(255,255,255,0.05);
+      border: 1px solid rgba(255,255,255,0.08);
+      font-size: 12px;
+      margin-bottom: 8px;
+    }
+    .dot {
+      width: 10px; height: 10px; border-radius: 50%; background: var(--warn);
+      box-shadow: 0 0 12px currentColor;
+    }
+    .ok .dot { background: var(--ok); }
+    .danger .dot { background: var(--danger); }
+    .mini {
+      font-size: 12px;
+      color: var(--muted);
+      line-height: 1.55;
+    }
+    .value {
+      font-size: 12px;
+      color: var(--text);
+      text-align: right;
+      margin-top: 4px;
+    }
+    #main {
+      position: relative;
+      overflow: hidden;
+      min-width: 0;
+    }
+    #viewer {
+      width: 100%;
+      height: 100%;
+      border: 0;
+      border-radius: 18px;
+      background: #0f1526;
+    }
+    #cursor {
+      position: absolute;
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      border: 2px solid rgba(255,255,255,0.9);
+      box-shadow: 0 0 18px rgba(120,183,255,0.8), inset 0 0 10px rgba(255,255,255,0.3);
+      transform: translate(-50%, -50%);
+      pointer-events: none;
+      z-index: 20;
+      transition: width 0.08s, height 0.08s, border-color 0.08s;
+    }
+    #cursor.dragging {
+      width: 40px;
+      height: 40px;
+      border-color: var(--ok);
+      box-shadow: 0 0 22px rgba(126,240,168,0.9), inset 0 0 10px rgba(126,240,168,0.3);
+    }
+    #hint {
+      position: absolute;
+      left: 14px;
+      bottom: 14px;
+      z-index: 15;
+      max-width: 520px;
+      background: rgba(8,10,18,0.72);
+      border: 1px solid rgba(255,255,255,0.10);
+      border-radius: 14px;
+      padding: 10px 12px;
+      font-size: 12px;
+      color: #dbe8ff;
+      line-height: 1.55;
+      backdrop-filter: blur(8px);
+    }
+    #camWrap {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 4/3;
+      overflow: hidden;
+      border-radius: 14px;
+      background: rgba(255,255,255,0.05);
+      border: 1px solid rgba(255,255,255,0.08);
+    }
+    video, canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+    #debug {
+      font-size: 12px;
+      color: var(--muted);
+      line-height: 1.6;
+      white-space: pre-line;
+      margin-top: 8px;
+    }
+    .kbd {
+      display: inline-block;
+      min-width: 1.8em;
+      padding: 2px 6px;
+      border-radius: 8px;
+      border: 1px solid rgba(255,255,255,0.15);
+      background: rgba(255,255,255,0.06);
+      text-align: center;
+    }
+    @media (max-width: 980px) {
+      #app { grid-template-columns: 1fr; grid-template-rows: auto 1fr; }
+      #sidebar { max-height: 48vh; }
+    }
+  </style>
+</head>
+<body>
+  <div id="app">
+    <div id="sidebar" class="panel">
+      <h1>Webcam 手勢控制 3D 網頁</h1>
+      <div class="sub">
+        這個版本採用「webcam 偵測手部 → 模擬滑鼠拖曳」方式。<br>
+        預設已放入你的 Tripo 頁面。手掌移動可控制游標，<strong>拇指與食指捏合</strong>可按住拖曳模型。
+      </div>
+
+      <div class="pill" id="statusCam"><span class="dot"></span><span>攝影機：尚未啟動</span></div>
+      <div class="pill" id="statusHand"><span class="dot"></span><span>手勢：尚未偵測</span></div>
+
+      <div class="section">
+        <label for="urlInput">目標網址</label>
+        <input id="urlInput" type="text" value="https://studio.tripo3d.ai/3d-model/a61f109d-9b8b-4ff7-a237-47d28b9e1aa1?invite_code=PHQSJ7" />
+        <div class="btns" style="margin-top:10px;">
+          <button id="loadBtn">載入頁面</button>
+          <button id="startBtn" class="secondary">啟動攝影機</button>
+          <button id="mirrorBtn" class="secondary">鏡像：開</button>
+        </div>
+      </div>
+
+      <div class="section">
+        <div id="camWrap">
+          <video id="video" autoplay playsinline muted></video>
+          <canvas id="overlay"></canvas>
+        </div>
+        <div id="debug">等待啟動...</div>
+      </div>
+
+      <div class="section">
+        <label for="smoothRange">游標平滑度</label>
+        <input id="smoothRange" type="range" min="0.05" max="0.6" step="0.01" value="0.18">
+        <div class="value"><span id="smoothValue">0.18</span></div>
+
+        <label for="pinchRange" style="margin-top:12px;">捏合門檻（越小越難觸發）</label>
+        <input id="pinchRange" type="range" min="0.02" max="0.12" step="0.005" value="0.055">
+        <div class="value"><span id="pinchValue">0.055</span></div>
+
+        <label for="speedRange" style="margin-top:12px;">游標移動幅度</label>
+        <input id="speedRange" type="range" min="0.6" max="1.8" step="0.05" value="1.15">
+        <div class="value"><span id="speedValue">1.15</span></div>
+      </div>
+
+      <div class="section mini">
+        <strong>操作說明</strong><br>
+        1. 先按「載入頁面」。<br>
+        2. 再按「啟動攝影機」。<br>
+        3. 讓右手手掌進入鏡頭。<br>
+        4. 食指尖端控制游標。<br>
+        5. 拇指與食指捏合＝按住拖曳，放開＝放掉。<br>
+        6. 多數 3D 檢視器可用拖曳旋轉模型；有些網站因瀏覽器安全限制，拖曳可能受限。
+      </div>
+
+      <div class="section mini">
+        <strong>補充</strong><br>
+        • 這個頁面使用 MediaPipe Hands 做手部辨識。<br>
+        • 若直接以檔案方式開啟時無法啟動攝影機，請改用本機 HTTP 開啟。<br>
+        • 可按 <span class="kbd">R</span> 重新置中游標。
+      </div>
+    </div>
+
+    <div id="main" class="panel">
+      <iframe id="viewer" allow="camera; microphone; fullscreen; autoplay"></iframe>
+      <div id="cursor"></div>
+      <div id="hint">提示：先在右側載入頁面，再啟動攝影機。當看到綠色骨架後，捏合手指即可拖曳模型。</div>
+    </div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils/drawing_utils.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js"></script>
+  <script>
+    const DEFAULT_URL = "https://studio.tripo3d.ai/3d-model/a61f109d-9b8b-4ff7-a237-47d28b9e1aa1?invite_code=PHQSJ7";
+    const viewer = document.getElementById('viewer');
+    const urlInput = document.getElementById('urlInput');
+    const loadBtn = document.getElementById('loadBtn');
+    const startBtn = document.getElementById('startBtn');
+    const mirrorBtn = document.getElementById('mirrorBtn');
+    const video = document.getElementById('video');
+    const overlay = document.getElementById('overlay');
+    const ctx = overlay.getContext('2d');
+    const cursor = document.getElementById('cursor');
+    const main = document.getElementById('main');
+    const debug = document.getElementById('debug');
+    const statusCam = document.getElementById('statusCam');
+    const statusHand = document.getElementById('statusHand');
+    const smoothRange = document.getElementById('smoothRange');
+    const pinchRange = document.getElementById('pinchRange');
+    const speedRange = document.getElementById('speedRange');
+    const smoothValue = document.getElementById('smoothValue');
+    const pinchValue = document.getElementById('pinchValue');
+    const speedValue = document.getElementById('speedValue');
+
+    let smoothing = parseFloat(smoothRange.value);
+    let pinchThreshold = parseFloat(pinchRange.value);
+    let speedMultiplier = parseFloat(speedRange.value);
+    let mirrored = true;
+    let camera = null;
+    let hands = null;
+    let isDragging = false;
+    let hadHand = false;
+    let started = false;
+    let lastTarget = null;
+    let handSeenAt = 0;
+
+    const pointer = { x: 0, y: 0, tx: 0, ty: 0 };
+
+    function setStatus(el, text, cls = '') {
+      el.className = 'pill ' + cls;
+      el.innerHTML = '<span class="dot"></span><span>' + text + '</span>';
+    }
+
+    function clamp(v, min, max) { return Math.max(min, Math.min(max, v)); }
+
+    function resizeOverlay() {
+      overlay.width = video.videoWidth || 640;
+      overlay.height = video.videoHeight || 480;
+    }
+
+    function resetCursor() {
+      const rect = main.getBoundingClientRect();
+      pointer.x = pointer.tx = rect.width * 0.5;
+      pointer.y = pointer.ty = rect.height * 0.5;
+      drawCursor();
+    }
+
+    function drawCursor() {
+      cursor.style.left = pointer.x + 'px';
+      cursor.style.top = pointer.y + 'px';
+      cursor.classList.toggle('dragging', isDragging);
+    }
+
+    function animateCursor() {
+      pointer.x += (pointer.tx - pointer.x) * smoothing;
+      pointer.y += (pointer.ty - pointer.y) * smoothing;
+      drawCursor();
+      requestAnimationFrame(animateCursor);
+    }
+
+    function dispatchMouseLike(type, clientX, clientY, buttons = 0) {
+      const rect = main.getBoundingClientRect();
+      const absX = rect.left + clientX;
+      const absY = rect.top + clientY;
+
+      const under = document.elementFromPoint(absX, absY);
+      const target = under && under !== cursor ? under : viewer;
+      lastTarget = target;
+
+      const evt = new MouseEvent(type, {
+        bubbles: true,
+        cancelable: true,
+        composed: true,
+        clientX: absX,
+        clientY: absY,
+        screenX: absX,
+        screenY: absY,
+        buttons,
+        button: 0,
+        view: window
+      });
+      target.dispatchEvent(evt);
+    }
+
+    function beginDrag() {
+      if (isDragging) return;
+      isDragging = true;
+      dispatchMouseLike('mousedown', pointer.x, pointer.y, 1);
+    }
+
+    function moveDrag() {
+      dispatchMouseLike('mousemove', pointer.x, pointer.y, isDragging ? 1 : 0);
+    }
+
+    function endDrag() {
+      if (!isDragging) return;
+      isDragging = false;
+      dispatchMouseLike('mouseup', pointer.x, pointer.y, 0);
+    }
+
+    function updateRanges() {
+      smoothing = parseFloat(smoothRange.value);
+      pinchThreshold = parseFloat(pinchRange.value);
+      speedMultiplier = parseFloat(speedRange.value);
+      smoothValue.textContent = smoothing.toFixed(2);
+      pinchValue.textContent = pinchThreshold.toFixed(3);
+      speedValue.textContent = speedMultiplier.toFixed(2);
+    }
+    smoothRange.addEventListener('input', updateRanges);
+    pinchRange.addEventListener('input', updateRanges);
+    speedRange.addEventListener('input', updateRanges);
+    updateRanges();
+
+    function drawHands(landmarks, pinchDist) {
+      ctx.save();
+      ctx.clearRect(0, 0, overlay.width, overlay.height);
+      if (mirrored) {
+        ctx.translate(overlay.width, 0);
+        ctx.scale(-1, 1);
+      }
+      drawConnectors(ctx, landmarks, HAND_CONNECTIONS, { color: pinchDist < pinchThreshold ? '#7ef0a8' : '#78b7ff', lineWidth: 3 });
+      drawLandmarks(ctx, landmarks, { color: '#ffffff', lineWidth: 1, radius: 3 });
+      ctx.restore();
+    }
+
+    async function onResults(results) {
+      resizeOverlay();
+      ctx.clearRect(0, 0, overlay.width, overlay.height);
+
+      if (!results.multiHandLandmarks || !results.multiHandLandmarks.length) {
+        hadHand = false;
+        setStatus(statusHand, '手勢：未偵測到手', 'danger');
+        debug.textContent = '請把手掌放進鏡頭內。';
+        if (isDragging) endDrag();
+        return;
+      }
+
+      const landmarks = results.multiHandLandmarks[0];
+      const indexTip = landmarks[8];
+      const thumbTip = landmarks[4];
+      const wrist = landmarks[0];
+      const middleMcp = landmarks[9];
+      const palmSize = Math.hypot(wrist.x - middleMcp.x, wrist.y - middleMcp.y) || 0.1;
+      const pinchDist = Math.hypot(indexTip.x - thumbTip.x, indexTip.y - thumbTip.y) / palmSize;
+
+      handSeenAt = performance.now();
+      hadHand = true;
+
+      const rect = main.getBoundingClientRect();
+      let nx = mirrored ? (1 - indexTip.x) : indexTip.x;
+      let ny = indexTip.y;
+      nx = (nx - 0.5) * speedMultiplier + 0.5;
+      ny = (ny - 0.5) * speedMultiplier + 0.5;
+      nx = clamp(nx, 0.02, 0.98);
+      ny = clamp(ny, 0.02, 0.98);
+
+      pointer.tx = nx * rect.width;
+      pointer.ty = ny * rect.height;
+
+      drawHands(landmarks, pinchDist);
+      setStatus(statusHand, pinchDist < pinchThreshold ? '手勢：捏合中（拖曳）' : '手勢：已偵測到手', pinchDist < pinchThreshold ? 'ok' : '');
+      debug.textContent =
+        '食指座標：' + nx.toFixed(3) + ', ' + ny.toFixed(3) + '\n' +
+        '捏合距離：' + pinchDist.toFixed(3) + '（門檻 ' + pinchThreshold.toFixed(3) + '）\n' +
+        '拖曳狀態：' + (isDragging ? '按住中' : '未按住');
+
+      if (pinchDist < pinchThreshold) {
+        beginDrag();
+      } else {
+        endDrag();
+      }
+      moveDrag();
+    }
+
+    async function startCamera() {
+      if (started) return;
+      hands = new Hands({
+        locateFile: file => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`
+      });
+      hands.setOptions({
+        maxNumHands: 1,
+        modelComplexity: 1,
+        minDetectionConfidence: 0.6,
+        minTrackingConfidence: 0.6,
+        selfieMode: mirrored
+      });
+      hands.onResults(onResults);
+
+      camera = new Camera(video, {
+        onFrame: async () => { await hands.send({ image: video }); },
+        width: 640,
+        height: 480
+      });
+
+      try {
+        await camera.start();
+        started = true;
+        setStatus(statusCam, '攝影機：已啟動', 'ok');
+        startBtn.textContent = '攝影機已啟動';
+        startBtn.disabled = true;
+        resizeOverlay();
+      } catch (err) {
+        setStatus(statusCam, '攝影機：啟動失敗', 'danger');
+        debug.textContent = '無法啟動攝影機：' + err.message;
+      }
+    }
+
+    mirrorBtn.addEventListener('click', () => {
+      mirrored = !mirrored;
+      mirrorBtn.textContent = '鏡像：' + (mirrored ? '開' : '關');
+      if (hands) hands.setOptions({ selfieMode: mirrored });
+    });
+
+    loadBtn.addEventListener('click', () => {
+      const url = urlInput.value.trim() || DEFAULT_URL;
+      viewer.src = url;
+    });
+
+    startBtn.addEventListener('click', startCamera);
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key.toLowerCase() === 'r') resetCursor();
+    });
+
+    viewer.src = DEFAULT_URL;
+    updateRanges();
+    resetCursor();
+    animateCursor();
+    setStatus(statusCam, '攝影機：尚未啟動');
+    setStatus(statusHand, '手勢：尚未偵測');
+  </script>
+</body>
+</html>
